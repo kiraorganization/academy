@@ -23,7 +23,9 @@
     .split(/\s+/).filter(Boolean);
   const EN_STOP = ('the and of to in a an is are was were be been being for on with as by at from that this these those it its their they we you he she his her or but not have has had will would can could should which who what when where how all more than then there also such using used use one two may might into over under about each other some any only most out up down does do did these them our your my me i us if so no nor too very s t').split(/\s+/);
 
+  const QUERY_WORDS = 'ايه إيه يعني معنى المقصود اشرح اشرحلي اشرحلى لماذا ليه كيف ازاي إزاي متى امتى فين مين هل كام ليش what who how why when where does did explain meaning define about tell'.split(/\s+/);
   const STOP = new Set(AR_STOP.concat(EN_STOP));
+  const QSTOP = new Set(AR_STOP.concat(EN_STOP).concat(QUERY_WORDS));
 
   function isStop(w) {
     const n = norm(w);
@@ -565,7 +567,7 @@
   function search(lesson, query, idf) {
     const q = String(query || '').trim();
     if (!q) return { ok: false, reason: 'empty' };
-    const qTerms = Array.from(new Set(tokens(q).map(norm).filter(w => !isStop(w) && w.length > 2)));
+    const qTerms = Array.from(new Set(tokens(q).map(norm).filter(w => !QSTOP.has(w) && !isStop(w) && w.length > 2)));
     if (!qTerms.length) return { ok: false, reason: 'empty' };
     const qv = vec(q, idf);
     const sents = splitSentences(lesson.text);
@@ -576,7 +578,8 @@
       return { s, i, overlap, score: cosine(qv, vec(s, idf)) };
     });
     // لازم يكون فيه تطابق حقيقي في كلمات السؤال، مش مجرد تشابه ضعيف
-    const withOverlap = scored.filter(x => x.overlap >= Math.max(1, Math.min(2, qTerms.length - 1)));
+    const need = qTerms.length <= 2 ? 1 : Math.max(1, Math.ceil(qTerms.length * 0.4));
+    const withOverlap = scored.filter(x => x.overlap >= need);
     const pool = withOverlap.length ? withOverlap : [];
     pool.sort((a, b) => (b.overlap * 1.2 + b.score) - (a.overlap * 1.2 + a.score));
     const best = pool[0];

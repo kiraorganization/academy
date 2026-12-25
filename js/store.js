@@ -64,7 +64,10 @@
   function bookProgress(book) {
     const lessons = book.lessons || [];
     const read = lessons.filter(l => book.progress && book.progress[l.id] && book.progress[l.id].read).length;
-    const quizzes = lessons.map(l => book.progress && book.progress[l.id] && book.progress[l.id].quizBest).filter(v => typeof v === 'number');
+    const quizzes = lessons
+      .map(l => book.progress && book.progress[l.id])
+      .filter(p => p && typeof p.quizBest === 'number' && p.quizTotal)
+      .map(p => Math.round((p.quizBest / p.quizTotal) * 100));
     const avg = quizzes.length ? Math.round(quizzes.reduce((a, b) => a + b, 0) / quizzes.length) : 0;
     return { read, total: lessons.length, pct: lessons.length ? Math.round((read / lessons.length) * 100) : 0, quizzes: quizzes.length, quizAvg: avg };
   }
