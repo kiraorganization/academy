@@ -54,6 +54,8 @@
     if (!root.pdfjsLib) throw new Error('pdfjs-missing');
     const buf = await file.arrayBuffer();
     const doc = await root.pdfjsLib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+    let meta = {};
+    try { const m = await doc.getMetadata(); meta = (m && m.info) || {}; } catch (e) {}
     const pages = [];
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
@@ -70,7 +72,7 @@
       if (o.onProgress) o.onProgress(p, doc.numPages);
       if (page.cleanup) page.cleanup();
     }
-    return { numPages: doc.numPages, pages };
+    return { numPages: doc.numPages, pages, meta };
   }
 
   async function readTxt(file, opts) {

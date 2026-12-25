@@ -434,6 +434,7 @@
     try {
       const isPdf = /\.pdf$/i.test(file.name) || file.type === 'application/pdf';
       let extracted;
+      const t0 = performance.now();
       if (isPdf) {
         extracted = await root.KAPdf.extractPdf(file, {
           onProgress: (p, total) => {
@@ -445,15 +446,19 @@
       } else {
         extracted = await root.KAPdf.readTxt(file);
       }
-      const totalChars = extracted.pages.reduce((a, p) => a + p.lines.join(' ').length, 0);
+      const tExtract = Math.round(performance.now() - t0);
+      const totalChars = extracted.pages.reduce((a, p) => a + p.lines.map(l => (typeof l === 'string' ? l : l.t)).join(' ').length, 0);
       if (totalChars < 400) throw new Error('no-text');
       showBusy('بنقسّم لدروس ونحلل…');
-      const title = file.name.replace(/\.(pdf|txt)$/i, '').replace(/[_]+/g, ' ').trim();
+      const metaTitle = extracted.meta && extracted.meta.Title ? String(extracted.meta.Title).trim() : '';
+      const fileTitle = file.name.replace(/\.(pdf|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+      const title = (metaTitle && metaTitle.length > 2 && !/^(untitled|document|book\d*)$/i.test(metaTitle)) ? metaTitle : fileTitle;
       const book = A.analyzeBook({
         title: title || 'كتاب بدون عنوان',
         pages: extracted.pages,
         source: isPdf ? 'pdf' : 'txt'
       });
+      console.info('[ka] extract ' + tExtract + 'ms, analyze ' + Math.round(performance.now() - t0 - tExtract) + 'ms, lessons ' + book.lessons.length);
       S.db = St.addBook(S.db, book);
       const res = St.save(S.db);
       S.idfCache.delete(book.id);
