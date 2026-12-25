@@ -210,7 +210,7 @@
         '<div class="ring"><svg width="132" height="132" viewBox="0 0 132 132">' +
           '<circle cx="66" cy="66" r="58" fill="none" stroke="#131924" stroke-width="10"/>' +
           '<circle cx="66" cy="66" r="58" fill="none" stroke="url(#g1)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + circ + '" stroke-dashoffset="' + (circ * (1 - pct / 100)) + '"/>' +
-          '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2ee6c5"/><stop offset="1" stop-color="#4f8cff"/></linearGradient></defs>' +
+          '<defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b06bff"/><stop offset="1" stop-color="#7c4dff"/></linearGradient></defs>' +
         '</svg><div class="val">' + pct + '%<small>' + q.score + ' من ' + q.questions.length + '</small></div></div>' +
         '<h2 style="margin:0 0 6px;font-size:20px">' + (pct >= 80 ? 'ممتاز! الدرس ثابت' : pct >= 50 ? 'كويس، محتاج مراجعة بسيطة' : 'ارجع للدرس واقرأه تاني') + '</h2>' +
         '<p class="muted tiny" style="max-width:52ch;margin:0 auto 18px">النتيجة اتحفظت في تقدّمك. تقدر تعيد الاختبار في أي وقت بأسئلة جديدة من نفس الدرس.</p>' +
