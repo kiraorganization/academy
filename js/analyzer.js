@@ -49,6 +49,7 @@
       .replace(/\u2019|\u2018/g, "'").replace(/\u201c|\u201d/g, '"')
       .replace(/\u00a0/g, ' ')
       .replace(/اهلل/g, 'الله')
+      .replace(/arXiv:\d{4}\.\d{4,5}v\d+\s*\[[^\]]*\]\s*\d{1,2}\s+\w+\s+\d{4}/gi, '')
       .replace(/-{3,}/g, '—');
   }
 
