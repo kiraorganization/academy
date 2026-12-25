@@ -565,19 +565,39 @@
   function search(lesson, query, idf) {
     const q = String(query || '').trim();
     if (!q) return { ok: false, reason: 'empty' };
+    const qTerms = Array.from(new Set(tokens(q).map(norm).filter(w => !isStop(w) && w.length > 2)));
+    if (!qTerms.length) return { ok: false, reason: 'empty' };
     const qv = vec(q, idf);
     const sents = splitSentences(lesson.text);
     if (!sents.length) return { ok: false, reason: 'empty' };
-    const scored = sents.map((s, i) => ({ s, i, score: cosine(qv, vec(s, idf)) }))
-      .sort((a, b) => b.score - a.score);
-    const best = scored[0];
-    if (!best || best.score < 0.06) return { ok: false, reason: 'no-match', closest: best ? best.s : null };
-    const picked = scored.slice(0, 3).filter(x => x.score > best.score * 0.55).sort((a, b) => a.i - b.i);
-    // توسيع للمقطع: الجملة وما حولها
+    const scored = sents.map((s, i) => {
+      const ns = norm(s);
+      const overlap = qTerms.filter(t => ns.includes(t)).length;
+      return { s, i, overlap, score: cosine(qv, vec(s, idf)) };
+    });
+    // لازم يكون فيه تطابق حقيقي في كلمات السؤال، مش مجرد تشابه ضعيف
+    const withOverlap = scored.filter(x => x.overlap >= Math.max(1, Math.min(2, qTerms.length - 1)));
+    const pool = withOverlap.length ? withOverlap : [];
+    pool.sort((a, b) => (b.overlap * 1.2 + b.score) - (a.overlap * 1.2 + a.score));
+    const best = pool[0];
+    if (!best || (best.overlap < 1) || best.score < 0.04) {
+      const closest = scored.slice().sort((a, b) => b.score - a.score)[0];
+      return { ok: false, reason: 'no-match', closest: closest ? closest.s : null };
+    }
+    // نوسّع المقطع: الجملة ومعاها الجمل اللي حواليها لو قصيرة
+    const idxs = new Set([best.i]);
+    if (words(best.s).length < 14) {
+      if (best.i > 0) idxs.add(best.i - 1);
+      if (best.i + 1 < sents.length) idxs.add(best.i + 1);
+    }
+    scored.filter(x => x.overlap > 0).sort((a, b) => (b.overlap + b.score) - (a.overlap + a.score))
+      .slice(0, 2).forEach(x => idxs.add(x.i));
+    const ordered = [...idxs].sort((a, b) => a - b).slice(0, 4);
     return {
       ok: true,
       score: best.score,
-      answer: picked.map(p => p.s).join(' '),
+      overlap: best.overlap,
+      answer: ordered.map(i => sents[i]).join(' '),
       source: lesson.title
     };
   }

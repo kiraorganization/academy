@@ -68,7 +68,7 @@
     return '<div class="stats">' +
       '<div class="stat"><div class="v">' + fmtNum(s.books) + '</div><div class="k">كتاب في مكتبتك</div></div>' +
       '<div class="stat"><div class="v">' + fmtNum(s.lessons) + '</div><div class="k">درس مقسّم تلقائيًا</div></div>' +
-      '<div class="stat"><div class="v">' + fmtNum(s.read) + ' <small>/ ' + fmtNum(s.lessons) + '</small></div><div class="k">درس خلصته</div></div>' +
+      '<div class="stat"><div class="v">' + fmtNum(s.read) + ' <small>من ' + fmtNum(s.lessons) + '</small></div><div class="k">درس خلصته</div></div>' +
       '<div class="stat"><div class="v">' + (s.quizAvg ? fmtNum(s.quizAvg) + '<small>%</small>' : '—') + '</div><div class="k">متوسط الاختبارات · ' + timeTxt + ' محتوى</div></div>' +
       '</div>';
   }
@@ -268,7 +268,7 @@
       '<section class="panel reader">' +
         '<div class="lesson-kicker">' +
           '<span class="chip accent">الدرس ' + fmtNum(lesson.n) + ' من ' + fmtNum(book.lessons.length) + '</span>' +
-          (lesson.pageFrom ? '<span>صفحة ' + fmtNum(lesson.pageFrom) + (lesson.pageTo && lesson.pageTo !== lesson.pageFrom ? '–' + fmtNum(lesson.pageTo) : '') + '</span>' : '') +
+          (lesson.pageFrom ? '<span>صفحة <span dir="ltr">' + fmtNum(lesson.pageFrom) + (lesson.pageTo && lesson.pageTo !== lesson.pageFrom ? '–' + fmtNum(lesson.pageTo) : '') + '</span></span>' : '') +
           '<span>' + fmtNum(lesson.words) + ' كلمة</span>' +
           '<span>~' + fmtNum(lesson.minutes) + ' دقيقة قراءة</span>' +
         '</div>' +
@@ -303,13 +303,20 @@
     return 'مراجعة سريعة: ' + name;
   }
 
+  function defaultExam() {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    return P.dayKey(d);
+  }
+
   function renderPlan(book) {
     const plan = book.plan;
     const today = P.dayKey(new Date());
     const form = '<section class="panel" style="padding:18px">' +
       '<h2 class="section-title"><span class="dot"></span> إعدادات الخطة</h2>' +
       '<div class="form-row"><label>تاريخ الاختبار / آخر يوم للمذاكرة</label>' +
-        '<input type="date" id="planExam" value="' + (plan ? plan.examDate : '') + '"></div>' +
+        '<input type="date" id="planExam" value="' + (plan ? plan.examDate : defaultExam()) + '">' +
+        '<div class="tiny muted" id="planExamHint">' + esc(fmtDate(P.parseDate(plan ? plan.examDate : defaultExam()) || new Date())) + '</div></div>' +
       '<div class="form-row"><label>دقايق المذاكرة في اليوم</label>' +
         '<select id="planMinutes">' +
           [15, 25, 40, 60, 90, 120].map(m => '<option value="' + m + '"' + (plan && plan.minutesPerDay === m ? ' selected' : (m === 25 && !plan ? ' selected' : '')) + '>' + m + ' دقيقة</option>').join('') +
@@ -451,7 +458,8 @@
       if (totalChars < 400) throw new Error('no-text');
       showBusy('بنقسّم لدروس ونحلل…');
       const metaTitle = extracted.meta && extracted.meta.Title ? String(extracted.meta.Title).trim() : '';
-      const fileTitle = file.name.replace(/\.(pdf|txt)$/i, '').replace(/[_-]+/g, ' ').trim();
+      const fileTitle = file.name.replace(/\.(pdf|txt)$/i, '').replace(/[_-]+/g, ' ').trim()
+        .replace(/\b([a-z])([a-z]*)/g, (m, a, b) => a.toUpperCase() + b);
       const title = (metaTitle && metaTitle.length > 2 && !/^(untitled|document|book\d*)$/i.test(metaTitle)) ? metaTitle : fileTitle;
       const book = A.analyzeBook({
         title: title || 'كتاب بدون عنوان',
@@ -685,6 +693,11 @@
         St.save(S.db);
         render();
         return;
+      }
+      if (e.target && e.target.id === 'planExam') {
+        const hint = $('#planExamHint');
+        const d = P.parseDate(e.target.value);
+        if (hint && d) hint.textContent = fmtDate(d);
       }
       const font = e.target.closest('#setFont');
       if (font) { S.db.settings.fontSize = Number(font.value); St.save(S.db); render(); }
