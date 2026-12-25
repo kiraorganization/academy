@@ -31,8 +31,8 @@
   }
 
   function tokens(text) {
-    const m = String(text).match(/[\p{L}\p{N}]+/gu);
-    return m ? m : [];
+    const m = String(text).match(/[\p{L}\p{N}\p{M}]+/gu);
+    return m ? m.map(w => w.replace(/[\u0640]/g, '')) : [];
   }
 
   function words(text) {
@@ -45,7 +45,9 @@
   function cleanText(s) {
     return String(s).replace(/[\ufb00-\ufb06]/g, c => LIG[c] || c)
       .replace(/\u2019|\u2018/g, "'").replace(/\u201c|\u201d/g, '"')
-      .replace(/\u00a0/g, ' ');
+      .replace(/\u00a0/g, ' ')
+      .replace(/اهلل/g, 'الله')
+      .replace(/-{3,}/g, '—');
   }
 
   function esc(s) {
@@ -124,34 +126,69 @@
     return false;
   }
 
-  function scoreHeadingLine(lines, i) {
+  function linePageTop(lines, i) {
+    let k = i - 1;
+    while (k >= 0 && lines[k].page === lines[i].page) k--;
+    return i - k - 1;   // ترتيب السطر داخل صفحته
+  }
+
+  function scoreHeadingLine(lines, i, medianH) {
     const t = cleanText(String(lines[i].t || '').trim());
-    if (!t || t.length > 100) return 0;
+    if (!t || t.length > 90) return 0;
     if (/^\d+$/.test(t)) return 0;
     if (/^(?:page|copyright|©|all rights)/i.test(t)) return 0;
+    if (typeof lines[i].y === 'number' && lines[i].y > 0.9) return 0;      // تذييل الصفحة
+    const bigFont = medianH > 0 && lines[i].h > medianH * 1.12;
+    if (/^[٠-٩\d]{1,3}\s*[)\]]/.test(t) && !bigFont) return 0;             // رقم حاشية
+    if (/^[.,،؛:!?؟)\]»"'\-–]/.test(t)) return 0;      // سطر مكمّل للجملة اللي قبله
+    if (/[،؛,;]$/.test(t)) return 0;
     const wc = words(t).length;
-    let s = 0;
-    if (HEAD_PATTERNS.some(re => re.test(t))) s += 3;
-    if (looksLikeTitle(t)) s += 1;
-    if (/^[A-Z][A-Z\s\-–:&']{3,50}$/.test(t) && wc <= 6) s += 2;
+    if (wc < 1) return 0;
+    const pattern = HEAD_PATTERNS.some(re => re.test(t));
+    const topIdx = linePageTop(lines, i);
     const prevT = i > 0 ? cleanText(String(lines[i - 1].t || '').trim()) : '';
     const nextT = i + 1 < lines.length ? cleanText(String(lines[i + 1].t || '').trim()) : '';
-    const prevShort = !prevT || prevT.length < 45;
-    const nextLong = nextT.length > 60;
-    if (prevShort && nextLong && wc <= 6 && t.length <= 52 && !/[.!?؟:،;؛]$/.test(t)) s += 3;
-    if (prevShort) s += 1;
-    if (nextLong) s += 1;
-    if (wc > 14) s -= 3;
-    if (/[،,;؛]/.test(t)) s -= 1;
-    if (wc === 0) s = 0;
+    const prevBlank = !prevT;
+    const nextLong = nextT.length > 50;
+    const pageTop = topIdx <= 2;
+    let s = 0;
+    if (bigFont) s += 4;
+    if (pattern) s += 3;
+    if (looksLikeTitle(t)) s += 1;
+    if (/^[A-Z][A-Z\s\-–:&']{3,50}$/.test(t) && wc <= 6) s += 2;
+    const standalone = wc <= 7 && t.length <= 56 && !/[.!?؟]$/.test(t);
+    if (standalone && (prevBlank || pageTop) && nextLong) s += 3;
+    if (pageTop) s += 1;
+    if (prevBlank) s += 1;
+    if (wc > 12) s -= 3;
+    if (wc === 1 && !bigFont && !pattern) s -= 2;
+    // عناوين الأبواب/الفصول العربية بدون رقم
+    if (/^(?:باب|فصل|مبحث|تمهيد|خاتمة|مقدمة)\s+\S/.test(t) && wc <= 8) s += 2;
     return s;
   }
 
-  function findHeadings(lines) {
-    const cands = [];
-    for (let i = 0; i < lines.length; i++) {
-      const sc = scoreHeadingLine(lines, i);
-      if (sc >= 4) cands.push({ i, score: sc });
+  function findHeadings(lines, medianH) {
+    const hasFonts = medianH > 0 && lines.some(l => l.h > 0);
+    let cands = [];
+
+    if (hasFonts) {
+      for (let i = 0; i < lines.length; i++) {
+        const t = cleanText(String(lines[i].t || '').trim());
+        const h = lines[i].h || 0;
+        if (!t || h < medianH * 1.15) continue;
+        if (t.length > 90 || words(t).length > 12) continue;
+        if (/^\d+$/.test(t)) continue;
+        if (typeof lines[i].y === 'number' && lines[i].y > 0.9) continue;
+        cands.push({ i, score: 10 + h / medianH });
+      }
+    }
+    // لو مفيش معلومات حجم خط (نص ملصوق) أو مفيش عناوين بخط أكبر: نرجع لقواعد النص
+    if (cands.length < 2) {
+      cands = [];
+      for (let i = 0; i < lines.length; i++) {
+        const sc = scoreHeadingLine(lines, i, hasFonts ? medianH : 0);
+        if (sc >= 4) cands.push({ i, score: sc });
+      }
     }
     // استبعاد العناوين المكررة كأعمدة/ترويسات متكررة في كل صفحة
     const freq = Object.create(null);
@@ -164,8 +201,8 @@
     const merged = [];
     for (const c of filtered) {
       const last = merged[merged.length - 1];
-      if (last && c.i - last.to <= 2) { last.to = c.i; last.parts.push(lines[c.i].t.trim()); }
-      else merged.push({ from: c.i, to: c.i, score: c.score, parts: [lines[c.i].t.trim()] });
+      if (last && c.i - last.to <= 2) { last.to = c.i; last.parts.push(cleanText(lines[c.i].t.trim())); }
+      else merged.push({ from: c.i, to: c.i, score: c.score, parts: [cleanText(lines[c.i].t.trim())] });
     }
     return merged;
   }
@@ -184,6 +221,10 @@
       const prev = buf.length ? buf[buf.length - 1] : '';
       if (prev && /[A-Za-z]-$/.test(prev) && /^[a-z]/.test(t)) {
         buf[buf.length - 1] = prev.slice(0, -1) + t;
+      } else if (prev && /^[.,،؛:!?؟)\]»"'\-–]/.test(t)) {
+        buf[buf.length - 1] = prev + t;               // علامة ترقيم انفصلت في أول السطر
+      } else if (prev && /[،؛:–-]$/.test(prev) && /^[\u0600-\u06FFA-Za-z]/.test(t)) {
+        buf[buf.length - 1] = prev + ' ' + t;
       } else {
         buf.push(t);
       }
@@ -253,8 +294,8 @@
     return out;
   }
 
-  function buildSections(lines, pageCount) {
-    const heads = findHeadings(lines);
+  function buildSections(lines, pageCount, medianH) {
+    const heads = findHeadings(lines, medianH);
     const sections = [];
     if (heads.length >= 2) {
       // محتوى قبل أول عنوان
@@ -274,9 +315,21 @@
         });
       });
     }
+    // دمج الأجزاء الصغيرة في اللي قبلها
+    const merged = [];
+    for (const sec of sections) {
+      const w = countWords(sec.lines);
+      if (merged.length && w < 220) {
+        const prev = merged[merged.length - 1];
+        prev.lines = prev.lines.concat([{ t: '', page: prev.lines.length ? prev.lines[prev.lines.length - 1].page : 1 }], sec.lines);
+        prev.pageTo = sec.pageTo || prev.pageTo;
+      } else {
+        merged.push(sec);
+      }
+    }
     const totalWords = countWords(lines);
-    const avg = sections.length ? totalWords / sections.length : 0;
-    if (sections.length >= 2 && avg > 180) return sections;
+    const avg = merged.length ? totalWords / merged.length : 0;
+    if (merged.length >= 2 && avg > 180) return merged;
 
     // تقسيم احتياطي متوازن على عدد الكلمات
     const target = 1200;
@@ -541,14 +594,49 @@
   }
 
   /* ------------------------------ الواجهة العامة ------------------------------ */
+  function stripRunningLines(pages) {
+    if (!pages || pages.length < 4) return pages;
+    const counts = new Map();
+    for (const p of pages) {
+      const seen = new Set();
+      for (const l of p.lines) {
+        const raw = typeof l === 'string' ? l : (l && (l.t || l.text)) || '';
+        const k = norm(raw).replace(/\s+/g, ' ').trim();
+        if (!k || k.length > 90) continue;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
+    }
+    const threshold = Math.max(3, Math.ceil(pages.length * 0.35));
+    return pages.map(p => ({
+      page: p.page,
+      lines: p.lines.filter(l => {
+        const raw = String(typeof l === 'string' ? l : (l && (l.t || l.text)) || '').trim();
+        if (!raw) return true;
+        if (/^[\d\s\-–—.()٠-٩]+$/.test(raw)) return false;
+        const k = norm(raw).replace(/\s+/g, ' ').trim();
+        if (k.length <= 90 && (counts.get(k) || 0) >= threshold) return false;
+        return true;
+      })
+    }));
+  }
+
   function analyzeBook(input) {
     // input: {title, author, pages:[{page, lines:[]}], source}
+    input = Object.assign({}, input, { pages: stripRunningLines(input.pages) });
     const lines = [];
     for (const p of input.pages) {
-      for (const l of p.lines) lines.push({ t: l, page: p.page });
+      for (const l of p.lines) {
+        if (typeof l === 'string') lines.push({ t: l, page: p.page });
+        else lines.push({ t: l.t || l.text || '', h: l.h || 0, y: typeof l.y === 'number' ? l.y : null, page: p.page });
+      }
       lines.push({ t: '', page: p.page });
     }
-    const sections = buildSections(lines, input.pages.length);
+    const hs = lines.filter(l => l.h > 0 && l.t).map(l => l.h).sort((a, b) => a - b);
+    const medianH = hs.length ? hs[Math.floor(hs.length / 2)] : 0;
+    input = Object.assign({}, input, { medianH });
+    const sections = buildSections(lines, input.pages.length, medianH);
     let lessons = sections.map((s, i) => makeLesson(s, i, sections.length));
     lessons = splitLongLessons(lessons, 2200);
     lessons.forEach((l, i) => { l.n = i + 1; l.id = 'l' + (i + 1); });
@@ -585,7 +673,7 @@
 
   const api = {
     norm, isStop, tokens, words, splitSentences, normalizePasted, textToPages,
-    analyzeBook, summarize, keyTerms, idfTable, dfTable, buildQuiz, search, highlight, esc, shuffle, cleanText
+    analyzeBook, stripRunningLines, summarize, keyTerms, idfTable, dfTable, buildQuiz, search, highlight, esc, shuffle, cleanText
   };
   root.KAAnalyzer = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

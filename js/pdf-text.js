@@ -39,8 +39,8 @@
         out += s;
         prevEnd = it.x + s.length * r.h * 0.45;
       }
-      return out.replace(/\s+/g, ' ').trim();
-    }).filter(Boolean);
+      return { t: out.replace(/\s+/g, ' ').trim(), h: r.h, y: r.y };
+    }).filter(r => r.t);
   }
 
   function fixRtlLine(line) {
@@ -58,8 +58,14 @@
     for (let p = 1; p <= doc.numPages; p++) {
       const page = await doc.getPage(p);
       const tc = await page.getTextContent();
-      let lines = groupItems(tc.items);
-      if (o.rtlFix) lines = lines.map(fixRtlLine);
+      let rows = groupItems(tc.items);
+      const vp = page.getViewport({ scale: 1 });
+      const pageH = vp.height || 800;
+      let lines = rows.map(r => ({
+        t: o.rtlFix ? fixRtlLine(r.t) : r.t,
+        h: Math.round(r.h * 10) / 10,
+        y: Math.min(1, Math.max(0, 1 - r.y / pageH))
+      }));
       pages.push({ page: p, lines });
       if (o.onProgress) o.onProgress(p, doc.numPages);
       if (page.cleanup) page.cleanup();
