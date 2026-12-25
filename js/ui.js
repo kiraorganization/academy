@@ -156,13 +156,19 @@
   }
 
   function renderAside(book, lesson) {
-    const terms = (lesson.terms || []).slice(0, 6);
+    const terms = (lesson.terms || []).slice(0, 5);
     const suggests = terms.slice(0, 3).map(t => 'إيه المقصود بـ ' + t.display + '؟');
     return '<div class="aside">' +
       '<section class="panel">' +
+        '<h2 class="section-title"><span class="dot"></span> اسأل الدرس</h2>' +
+        '<form class="ask" id="askForm"><input id="askInput" type="text" placeholder="اكتب سؤالك من الدرس…" autocomplete="off"><button class="btn sm primary" type="submit">اسأل</button></form>' +
+        '<div class="suggest" id="askSuggest">' + suggests.map(q => '<button type="button" data-act="ask-chip" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
+        '<div id="askAnswer"></div>' +
+      '</section>' +
+      '<section class="panel">' +
         '<h2 class="section-title"><span class="dot"></span> ملخص الدرس</h2>' +
         (lesson.summary && lesson.summary.length
-          ? '<ul class="summary-list">' + lesson.summary.map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
+          ? '<ul class="summary-list">' + lesson.summary.slice(0, 4).map(s => '<li>' + esc(s) + '</li>').join('') + '</ul>'
           : '<p class="tiny muted">الدرس قصير، مفيش ملخص كفاية.</p>') +
       '</section>' +
       '<section class="panel">' +
@@ -170,12 +176,6 @@
         (terms.length
           ? terms.map(t => '<div class="term"><b>' + esc(t.display) + '</b><span>' + esc(t.clue || '') + '</span></div>').join('')
           : '<p class="tiny muted">مفيش مصطلحات متكررة كفاية في الدرس ده.</p>') +
-      '</section>' +
-      '<section class="panel">' +
-        '<h2 class="section-title"><span class="dot"></span> اسأل الدرس</h2>' +
-        '<form class="ask" id="askForm"><input id="askInput" type="text" placeholder="اكتب سؤالك من الدرس…" autocomplete="off"><button class="btn sm primary" type="submit">اسأل</button></form>' +
-        '<div class="suggest" id="askSuggest">' + suggests.map(q => '<button type="button" data-act="ask-chip" data-q="' + esc(q) + '">' + esc(q) + '</button>').join('') + '</div>' +
-        '<div id="askAnswer"></div>' +
       '</section>' +
     '</div>';
   }

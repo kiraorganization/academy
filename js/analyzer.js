@@ -309,11 +309,13 @@
         const end = i + 1 < heads.length ? heads[i + 1].from : lines.length;
         const body = sliceLines(lines, h.to + 1, end);
         if (countWords(body) < 120) return;
+        const pA = lines[h.from].page;
+        const pB = lines[Math.max(h.from, end - 1)].page;
         sections.push({
           title: h.parts.join(' — '),
           lines: body,
-          pageFrom: lines[h.from].page,
-          pageTo: lines[Math.max(h.from, end - 1)].page
+          pageFrom: Math.min(pA, pB),
+          pageTo: Math.max(pA, pB)
         });
       });
     }
