@@ -36,3 +36,5 @@ python3 -m http.server 8000
 ## التقنيات
 
 HTML + CSS + JavaScript بدون build step. pdf.js 3.11.174 (نسخة محلية في `vendor/`). خط IBM Plex Sans Arabic من Google Fonts.
+
+الموقع: https://kiraorganization.github.io/academy/
